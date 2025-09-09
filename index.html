@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Termsheet Validation AI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .gradient-text {
+            background: linear-gradient(to right, #4ade80, #3b82f6);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        /* Custom scrollbar for better aesthetics */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #1f2937;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #4b5563;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #6b7280;
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-200">
+
+    <div class="container mx-auto p-4 md:p-8">
+        <header class="text-center mb-8">
+            <h1 class="text-4xl md:text-5xl font-bold gradient-text">Termsheet Validation AI</h1>
+            <p class="text-gray-400 mt-2 max-w-2xl mx-auto">
+                Paste your termsheet below. Our AI, acting as a seasoned VC analyst, will extract key terms, analyze clauses, and identify potential red flags.
+            </p>
+        </header>
+
+        <main class="grid grid-cols-1 md:grid-cols-2 gap-8">
+            <!-- Input Section -->
+            <div class="bg-gray-800 p-6 rounded-2xl shadow-lg">
+                <h2 class="text-2xl font-semibold mb-4 text-white">Your Termsheet Text</h2>
+                <textarea id="termsheet-input"
+                    class="w-full h-96 bg-gray-900 border border-gray-700 rounded-lg p-4 text-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition duration-200 resize-none"
+                    placeholder="Paste the entire termsheet content here..."></textarea>
+                <button id="validate-btn"
+                    class="mt-4 w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-lg transition duration-300 ease-in-out transform hover:scale-105 flex items-center justify-center disabled:bg-gray-500 disabled:cursor-not-allowed">
+                    <svg id="button-icon" class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    <svg id="loading-spinner" class="animate-spin -ml-1 mr-3 h-5 w-5 text-white hidden" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    <span id="button-text">Analyze Termsheet</span>
+                </button>
+                 <div id="error-message" class="mt-4 p-3 text-sm text-red-300 bg-red-800 bg-opacity-30 rounded-lg hidden"></div>
+            </div>
+
+            <!-- Output Section -->
+            <div class="bg-gray-800 p-6 rounded-2xl shadow-lg">
+                <h2 class="text-2xl font-semibold mb-4 text-white">AI Analysis Report</h2>
+                <div id="analysis-output" class="space-y-6 h-full max-h-[30rem] overflow-y-auto pr-2">
+                    <div id="placeholder" class="flex flex-col items-center justify-center h-full text-gray-500">
+                        <svg class="w-16 h-16 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2a4 4 0 00-4-4H3a2 2 0 00-2 2v2a2 2 0 002 2h2a4 4 0 004-4zm0 0v-2a4 4 0 014-4h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a4 4 0 01-4-4zm-6 0v-2a2 2 0 00-2-2H3a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2z"></path></svg>
+                        <p class="text-lg">Analysis results will appear here.</p>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        const validateBtn = document.getElementById('validate-btn');
+        const termsheetInput = document.getElementById('termsheet-input');
+        const analysisOutput = document.getElementById('analysis-output');
+        const placeholder = document.getElementById('placeholder');
+        const buttonText = document.getElementById('button-text');
+        const buttonIcon = document.getElementById('button-icon');
+        const loadingSpinner = document.getElementById('loading-spinner');
+        const errorMessage = document.getElementById('error-message');
+
+        const API_KEY = "AIzaSyACAEBKNP9nyQ0eluFJAEstvmwp5ztDNnc"; // In a real app, this would be handled securely. For this environment, leave it empty.
+        const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${API_KEY}`;
+        
+        // --- UI Helper Functions ---
+        function setLoadingState(isLoading) {
+            validateBtn.disabled = isLoading;
+            if (isLoading) {
+                buttonText.textContent = 'Analyzing...';
+                buttonIcon.classList.add('hidden');
+                loadingSpinner.classList.remove('hidden');
+                errorMessage.classList.add('hidden');
+            } else {
+                buttonText.textContent = 'Analyze Termsheet';
+                buttonIcon.classList.remove('hidden');
+                loadingSpinner.classList.add('hidden');
+            }
+        }
+
+        function displayError(message) {
+             errorMessage.textContent = `An error occurred: ${message}. Please check the console for details.`;
+             errorMessage.classList.remove('hidden');
+        }
+
+        // --- Rendering Functions ---
+        function renderReport(data) {
+            placeholder.classList.add('hidden');
+            analysisOutput.innerHTML = ''; // Clear previous results
+
+            // 1. Render Key Terms Summary
+            const keyTermsSection = document.createElement('div');
+            keyTermsSection.innerHTML = `<h3 class="text-xl font-semibold text-green-400 mb-3 border-b-2 border-gray-700 pb-2">Key Terms Summary</h3>`;
+            const keyTermsGrid = document.createElement('div');
+            keyTermsGrid.className = 'grid grid-cols-2 gap-4 text-sm';
+            
+            for (const [key, value] of Object.entries(data.keyTerms)) {
+                 if (value) { // Only display if a value was extracted
+                    const keyEl = document.createElement('div');
+                    keyEl.className = 'font-medium text-gray-400';
+                    keyEl.textContent = key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase()); // Format key nicely
+                    
+                    const valueEl = document.createElement('div');
+                    valueEl.className = 'text-white';
+                    valueEl.textContent = value;
+
+                    keyTermsGrid.appendChild(keyEl);
+                    keyTermsGrid.appendChild(valueEl);
+                 }
+            }
+            keyTermsSection.appendChild(keyTermsGrid);
+            analysisOutput.appendChild(keyTermsSection);
+
+            // 2. Render Detailed Analysis
+            const detailedAnalysisSection = document.createElement('div');
+            detailedAnalysisSection.innerHTML = `<h3 class="text-xl font-semibold text-blue-400 mb-3 mt-6 border-b-2 border-gray-700 pb-2">Clause Analysis</h3>`;
+            const analysisContainer = document.createElement('div');
+            analysisContainer.className = 'space-y-4';
+            
+            data.analysis.forEach(item => {
+                const card = createAnalysisCard(item);
+                analysisContainer.appendChild(card);
+            });
+            detailedAnalysisSection.appendChild(analysisContainer);
+            analysisOutput.appendChild(detailedAnalysisSection);
+        }
+        
+        function getSentimentStyles(sentiment) {
+            switch (sentiment.toLowerCase()) {
+                case 'positive':
+                case 'founder-friendly':
+                    return {
+                        borderColor: 'border-green-500',
+                        bgColor: 'bg-green-900 bg-opacity-30',
+                        icon: `<svg class="w-6 h-6 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 10h4.764a2 2 0 011.789 2.894l-3.5 7A2 2 0 0115.263 21h-4.017c-.163 0-.326-.02-.485-.06L7 20m7-10V5a2 2 0 00-2-2h-.085a2 2 0 00-1.736.97l-2.062 3.65A1 1 0 005.57 7.58v5.433M7 20l4-4H7v4z"></path></svg>`,
+                        titleColor: 'text-green-400',
+                    };
+                case 'negative':
+                case 'investor-friendly':
+                case 'red-flag':
+                     return {
+                        borderColor: 'border-red-500',
+                        bgColor: 'bg-red-900 bg-opacity-30',
+                        icon: `<svg class="w-6 h-6 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>`,
+                        titleColor: 'text-red-400',
+                    };
+                default: // neutral, standard
+                     return {
+                        borderColor: 'border-gray-600',
+                        bgColor: 'bg-gray-700 bg-opacity-30',
+                        icon: `<svg class="w-6 h-6 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>`,
+                        titleColor: 'text-gray-300',
+                    };
+            }
+        }
+        
+        function createAnalysisCard(item) {
+            const styles = getSentimentStyles(item.sentiment);
+            const card = document.createElement('div');
+            card.className = `p-4 rounded-lg border-l-4 ${styles.borderColor} ${styles.bgColor}`;
+
+            card.innerHTML = `
+                <div class="flex items-start space-x-4">
+                    <div class="flex-shrink-0">${styles.icon}</div>
+                    <div>
+                        <h4 class="font-semibold ${styles.titleColor}">${item.clause}</h4>
+                        <p class="text-sm text-gray-400 mt-1">${item.summary}</p>
+                        <p class="text-xs text-gray-500 mt-2"><em>Market Standard Context: ${item.explanation}</em></p>
+                    </div>
+                </div>
+            `;
+            return card;
+        }
+
+        // --- API Logic ---
+        async function retryWithExponentialBackoff(func, maxRetries = 3) {
+            let attempt = 0;
+            while (attempt < maxRetries) {
+                try {
+                    return await func();
+                } catch (error) {
+                    if (error.status === 429 || error.status >= 500) { // Throttling or server error
+                        attempt++;
+                        if (attempt >= maxRetries) throw error;
+                        const delay = Math.pow(2, attempt) * 1000 + Math.random() * 1000;
+                        console.warn(`Attempt ${attempt} failed. Retrying in ${delay.toFixed(0)}ms...`);
+                        await new Promise(resolve => setTimeout(resolve, delay));
+                    } else {
+                        throw error; // Don't retry for other client-side errors
+                    }
+                }
+            }
+        }
+
+
+        async function callGeminiAPI(termsheetText) {
+            const systemPrompt = `You are an expert AI assistant specializing in venture capital financing, acting as a co-pilot for a startup founder. Your task is to analyze a provided financing termsheet.
+            1.  Extract the key financial and governance terms into a structured format.
+            2.  Analyze each significant clause.
+            3.  For each clause, provide a brief summary.
+            4.  Assign a sentiment: 'Founder-Friendly', 'Investor-Friendly', 'Standard', or 'Red-Flag'.
+            5.  Provide a short explanation of why the clause is categorized as such, referencing current market standards for early-stage tech startups (Seed or Series A).
+            Be concise, accurate, and focus on providing actionable insights for the founder. If a key term is not found, leave its value as an empty string.`;
+
+            const payload = {
+                systemInstruction: { parts: [{ text: systemPrompt }] },
+                contents: [{ parts: [{ text: `Analyze the following termsheet:\n\n${termsheetText}` }] }],
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            keyTerms: {
+                                type: "OBJECT",
+                                properties: {
+                                    preMoneyValuation: { type: "STRING" },
+                                    investmentAmount: { type: "STRING" },
+                                    postMoneyValuation: { type: "STRING" },
+                                    pricePerShare: { type: "STRING" },
+                                    optionPool: { type: "STRING" },
+                                    liquidationPreference: { type: "STRING" },
+                                    boardComposition: { type: "STRING" },
+                                }
+                            },
+                            analysis: {
+                                type: "ARRAY",
+                                items: {
+                                    type: "OBJECT",
+                                    properties: {
+                                        clause: { type: "STRING" },
+                                        summary: { type: "STRING" },
+                                        sentiment: { type: "STRING" },
+                                        explanation: { type: "STRING" },
+                                    },
+                                    required: ["clause", "summary", "sentiment", "explanation"]
+                                }
+                            }
+                        }
+                    }
+                }
+            };
+            
+            const response = await fetch(API_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            if (!response.ok) {
+                const errorBody = await response.text();
+                console.error("API Error Response:", errorBody);
+                const error = new Error(`API request failed with status ${response.status}`);
+                error.status = response.status;
+                throw error;
+            }
+
+            const result = await response.json();
+            const candidate = result.candidates?.[0];
+
+            if (!candidate || !candidate.content?.parts?.[0]?.text) {
+                console.error("Invalid response structure:", result);
+                throw new Error("Unexpected response format from the API.");
+            }
+            
+            return JSON.parse(candidate.content.parts[0].text);
+        }
+        
+        // --- Main Event Listener ---
+        validateBtn.addEventListener('click', async () => {
+            const termsheetText = termsheetInput.value.trim();
+            if (!termsheetText) {
+                displayError("Termsheet input cannot be empty.");
+                return;
+            }
+
+            setLoadingState(true);
+            analysisOutput.innerHTML = '';
+            placeholder.classList.remove('hidden');
+
+            try {
+                const analysisData = await retryWithExponentialBackoff(() => callGeminiAPI(termsheetText));
+                renderReport(analysisData);
+            } catch (error) {
+                console.error("Failed to get analysis:", error);
+                displayError(error.message || "An unknown error occurred.");
+                // Show placeholder again on error
+                analysisOutput.innerHTML = '';
+                placeholder.classList.remove('hidden');
+            } finally {
+                setLoadingState(false);
+            }
+        });
+
+    </script>
+</body>
+</html>
